@@ -49,13 +49,18 @@ function Lobby() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-white to-gray-100 flex items-center justify-center px-4">
       <div className="w-full max-w-sm bg-white rounded-2xl shadow-lg p-6 space-y-6 text-center">
-        <h1 className="text-2xl font-bold text-indigo-700">🚪 Salle : {roomId}</h1>
-
+        <h1 className="text-2xl font-bold text-indigo-700">
+          🚪 Salle : {roomId.toUpperCase()}
+        </h1>
         <div className="text-left">
-          <h2 className="text-md font-semibold text-gray-700 mb-2">👥 Joueurs connectés :</h2>
+          <h2 className="text-md font-semibold text-gray-700 mb-2">
+            👥 Joueurs connectés :
+          </h2>
           <ul className="space-y-1 text-gray-800">
             {players.map((p, i) => (
-              <li key={i} className="px-3 py-1 rounded bg-gray-100">{p.pseudo || p}</li>
+              <li key={i} className="px-3 py-1 rounded bg-gray-100">
+                {p.pseudo || p}
+              </li>
             ))}
           </ul>
         </div>
@@ -73,7 +78,9 @@ function Lobby() {
             🚀 Lancer la partie
           </button>
         ) : (
-          <p className="text-gray-500 text-sm">En attente du lancement de la partie...</p>
+          <p className="text-gray-500 text-sm">
+            En attente du lancement de la partie...
+          </p>
         )}
       </div>
     </div>

@@ -5,7 +5,8 @@ const rooms = {};
 function generateRoomId() {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   let id = "";
-  for (let i = 0; i < 4; i++) id += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 4; i++)
+    id += chars[Math.floor(Math.random() * chars.length)];
   return id;
 }
 
@@ -24,8 +25,10 @@ function createRoom(socket, pseudo) {
 }
 
 function joinRoom(socket, roomId, pseudo) {
+  roomId = roomId.toUpperCase(); 
+
   const room = rooms[roomId];
-  if (!room || room.players.length >= 4) return false; 
+  if (!room || room.players.length >= 4) return false;
 
   socket.join(roomId);
   room.players.push({ id: socket.id, pseudo });
@@ -33,13 +36,14 @@ function joinRoom(socket, roomId, pseudo) {
   return true;
 }
 function getPlayers(roomId) {
+  roomId = roomId.toUpperCase(); 
   const room = rooms[roomId];
   if (!room) {
     return { players: [], hostId: null };
   }
 
   return {
-    players: room.players, // [{ id, pseudo }]
+    players: room.players,
     hostId: room.players[0]?.id || null,
   };
 }

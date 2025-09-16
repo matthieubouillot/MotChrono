@@ -12,6 +12,12 @@ function Results() {
   const [results, setResults] = useState([]);
   const [correctAnswers, setCorrectAnswers] = useState([]);
   const [totalPlayers, setTotalPlayers] = useState(null);
+  const [roomId, setRoomId] = useState(null);
+  const [showReplay, setShowReplay] = useState(false);
+  const [hasClickedReplay, setHasClickedReplay] = useState(false);
+  const [replayVotes, setReplayVotes] = useState(0);
+  const [replayCountdown, setReplayCountdown] = useState(null);
+
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -19,6 +25,7 @@ function Results() {
     if (location.state?.results) {
       setCorrectAnswers(location.state.results.correctAnswers || []);
       setResults(location.state.results.results || []);
+      setRoomId(location.state.results.roomId || null);
     }
 
     socket.emit("getPlayersCount", (count) => {
@@ -42,7 +49,33 @@ function Results() {
     return () => socket.off("gameOver", handleGameOver);
   }, [location]);
 
+  useEffect(() => {
+    const handleNavigate = () => navigate(`/lobby/${roomId}`);
+    const handleUpdateVotes = ({ votes, countdown }) => {
+      setReplayVotes(votes);
+      setReplayCountdown(countdown);
+    };
+
+    socket.on("navigateToLobby", handleNavigate);
+    socket.on("updateReplayVotes", handleUpdateVotes);
+
+    return () => {
+      socket.off("navigateToLobby", handleNavigate);
+      socket.off("updateReplayVotes", handleUpdateVotes);
+    };
+  }, [roomId, navigate]);
+
   const allPlayersFinished = totalPlayers !== null && results.length === totalPlayers;
+
+  useEffect(() => {
+    if (allPlayersFinished) setShowReplay(true);
+  }, [allPlayersFinished]);
+
+  const handleReplay = () => {
+    if (!roomId || hasClickedReplay) return;
+    setHasClickedReplay(true);
+    socket.emit("replayRequest", roomId);
+  };
 
   return (
     <div className="min-h-screen w-full px-4 py-8 bg-gradient-to-b from-white to-gray-100 flex flex-col items-center text-center overflow-x-hidden">
@@ -109,12 +142,34 @@ function Results() {
         </div>
       )}
 
-      <button
-        onClick={() => navigate("/")}
-        className="mt-10 px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow text-base md:text-lg transition"
-      >
-        🔁 Retour à l’accueil
-      </button>
+      <div className="flex flex-col md:flex-row gap-4 mt-10">
+        <button
+          onClick={() => navigate("/")}
+          className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow text-base md:text-lg transition"
+        >
+          🔁 Retour à l’accueil
+        </button>
+
+        {showReplay && (
+          <button
+            onClick={handleReplay}
+            disabled={hasClickedReplay}
+            className={`px-6 py-2 rounded-xl shadow text-base md:text-lg transition ${
+              hasClickedReplay
+                ? "bg-gray-400 cursor-not-allowed text-white"
+                : "bg-green-600 hover:bg-green-700 text-white cursor-pointer"
+            }`}
+          >
+            🔄 Rejouer
+          </button>
+        )}
+      </div>
+
+      {replayVotes > 0 && (
+        <p className="mt-4 text-sm text-gray-500">
+          🔄 Joueurs prêts à rejouer : {replayVotes} {replayCountdown !== null ? `— ⏳ ${replayCountdown}s` : ""}
+        </p>
+      )}
     </div>
   );
 }

@@ -21,6 +21,8 @@ app.get("/", (req, res) => {
 const gameState = {};
 const socketToRoom = {};
 const playerProgress = {};
+const replayVotes = {}; // roomId -> Set of socketIds
+const replayCountdowns = {}; // roomId -> countdown number
 
 function findRoomForSocket(socketId) {
   return socketToRoom[socketId] || null;
@@ -40,7 +42,6 @@ function sendNextRound(socket, roomId) {
     round: player.round,
     shuffled: roundData.shuffled,
     originalLength: roundData.original.length,
-    // NE PAS ENVOYER LA SOLUTION AU CLIENT
   });
 }
 
@@ -54,12 +55,15 @@ io.on("connection", (socket) => {
   });
 
   socket.on("joinRoom", ({ pseudo, roomId }, callback) => {
-    const success = joinRoom(socket, roomId, pseudo);
+    const upperRoomId = roomId.toUpperCase();
+    const success = joinRoom(socket, upperRoomId, pseudo);
+
     if (success) {
-      socketToRoom[socket.id] = roomId;
-      const data = getPlayers(roomId);
-      io.to(roomId).emit("updatePlayers", data);
+      socketToRoom[socket.id] = upperRoomId;
+      const data = getPlayers(upperRoomId);
+      io.to(upperRoomId).emit("updatePlayers", data);
     }
+
     callback(success);
   });
 
@@ -86,6 +90,8 @@ io.on("connection", (socket) => {
       players: data.players.map((p) => ({ id: p.id, pseudo: p.pseudo })),
       finishedPlayers: [],
     };
+
+    replayVotes[roomId] = new Set();
 
     data.players.forEach((p) => {
       playerProgress[p.id] = {
@@ -119,7 +125,6 @@ io.on("connection", (socket) => {
     const roundData = state.rounds[roundIndex];
     const correct = answer.trim().toLowerCase() === roundData.original.toLowerCase();
 
-    // On fait confiance au temps envoyé par le front, en le sécurisant
     const timeTaken = timeout
       ? 120
       : Math.min(120, Math.max(0, typeof time === "number" ? time : 0));
@@ -153,9 +158,9 @@ io.on("connection", (socket) => {
         socket.emit("gameOver", {
           results: state.finishedPlayers.sort((a, b) => a.total - b.total),
           correctAnswers,
+          roomId,
         });
 
-        // Notifie les autres joueurs déjà terminés
         state.players.forEach((p) => {
           if (p.id !== socket.id && playerProgress[p.id]?.finished) {
             const ps = io.sockets.sockets.get(p.id);
@@ -163,6 +168,7 @@ io.on("connection", (socket) => {
               ps.emit("gameOver", {
                 results: state.finishedPlayers.sort((a, b) => a.total - b.total),
                 correctAnswers,
+                roomId,
               });
             }
           }
@@ -172,6 +178,50 @@ io.on("connection", (socket) => {
       }
     } else {
       socket.emit("wrongAnswer");
+    }
+  });
+
+  socket.on("replayRequest", () => {
+    const roomId = findRoomForSocket(socket.id);
+    if (!roomId) return;
+
+    if (!replayVotes[roomId]) replayVotes[roomId] = new Set();
+    replayVotes[roomId].add(socket.id);
+
+    const totalVotes = replayVotes[roomId].size;
+    const playerCount = gameState[roomId]?.players?.length || 0;
+
+    if (!replayCountdowns[roomId]) {
+      replayCountdowns[roomId] = 30;
+
+      const countdownInterval = setInterval(() => {
+        replayCountdowns[roomId]--;
+        io.to(roomId).emit("updateReplayVotes", {
+          votes: totalVotes,
+          countdown: replayCountdowns[roomId],
+        });
+
+        if (replayCountdowns[roomId] <= 0) {
+          clearInterval(countdownInterval);
+
+          const votedPlayers = Array.from(replayVotes[roomId] || []);
+
+          if (votedPlayers.length >= 2) {
+            votedPlayers.forEach((id) => {
+              const s = io.sockets.sockets.get(id);
+              if (s) s.emit("navigateToLobby");
+            });
+          }
+
+          delete replayVotes[roomId];
+          delete replayCountdowns[roomId];
+        }
+      }, 1000);
+    } else {
+      io.to(roomId).emit("updateReplayVotes", {
+        votes: totalVotes,
+        countdown: replayCountdowns[roomId],
+      });
     }
   });
 
